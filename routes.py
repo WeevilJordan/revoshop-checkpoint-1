@@ -1,99 +1,95 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
+from werkzeug.security import generate_password_hash
+from models import User, db
 
-from models import Category, Order, OrderItem, Product, User, db
+api_bp = Blueprint("api", __name__)
 
-main_bp = Blueprint("main", __name__)
+PRODUCTS = [
+    {"id": 1, "name": "Wireless Mouse", "price": 24.99},
+    {"id": 2, "name": "Mechanical Keyboard", "price": 89.50},
+    {"id": 3, "name": '27" Monitor', "price": 229.99},
+    {"id": 4, "name": "Notebook (A5)", "price": 4.75},
+    {"id": 5, "name": "Gel Pen Pack (10)", "price": 7.20},
+    {"id": 6, "name": "Desk Lamp", "price": 32.40},
+    {"id": 7, "name": "Ergonomic Chair", "price": 189.00},
+    {"id": 8, "name": "Water Bottle", "price": 14.95},
+]
 
 
-@main_bp.route("/")
+@api_bp.get("/")
 def index():
-    return jsonify({"status": "ok", "service": "revoshop"}), 200
+    return jsonify({"status": "ok", "service": "revoshop-flask-sqlalchemy"})
 
 
-@main_bp.route("/health/db")
-def health_db():
-    db.session.execute(db.text("SELECT 1"))
-    return jsonify({"database": "connected"}), 200
+@api_bp.get("/products")
+def get_products():
+    return jsonify(PRODUCTS), 200
 
 
-@main_bp.route("/products")
-def list_products():
-    products = Product.query.all()
-    return jsonify(
-        [
+@api_bp.get("/products/<int:product_id>")
+def get_product(product_id):
+    product = next((item for item in PRODUCTS if item["id"] == product_id), None)
+    if not product:
+        return jsonify({"error": "Product not found"}), 404
+    return jsonify(product), 200
+
+
+@api_bp.post("/users")
+@api_bp.post("/register")
+def register_user():
+    data = request.get_json(silent=True) or {}
+    username = (data.get("username") or "").strip()
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or data.get("password_hash") or ""
+    role = (data.get("role") or "customer").strip()
+
+    if not username or not email or not password:
+        return (
+            jsonify({"error": "username, email, and password are required"}),
+            400,
+        )
+
+    if User.query.filter_by(email=email).first():
+        return jsonify({"error": "Email already registered"}), 409
+
+    user = User(
+        username=username,
+        email=email,
+        password_hash=generate_password_hash(password, method="pbkdf2:sha256"),
+        role=role,
+    )
+    db.session.add(user)
+    db.session.commit()
+
+    return (
+        jsonify(
             {
-                "id": p.id,
-                "product_name": p.product_name,
-                "category_id": p.category_id,
-                "category_name": p.category.name if p.category else None,
-                "price": str(p.price),
-                "stock": p.stock,
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "role": user.role,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
             }
-            for p in products
-        ]
-    ), 200
+        ),
+        201,
+    )
 
 
-@main_bp.route("/categories")
-def list_categories():
-    categories = Category.query.all()
-    return jsonify(
-        [
+@api_bp.get("/users/<int:user_id>")
+def get_user(user_id):
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    return (
+        jsonify(
             {
-                "id": c.id,
-                "name": c.name,
-                "description": c.description,
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "role": user.role,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
             }
-            for c in categories
-        ]
-    ), 200
-
-
-@main_bp.route("/users")
-def list_users():
-    users = User.query.all()
-    return jsonify(
-        [
-            {
-                "id": u.id,
-                "name": getattr(u, "name", None) or getattr(u, "full_name", None),
-                "email": getattr(u, "email", None),
-            }
-            for u in users
-        ]
-    ), 200
-
-
-@main_bp.route("/orders")
-def list_orders():
-    orders = Order.query.all()
-    return jsonify(
-        [
-            {
-                "id": o.id,
-                "user_id": o.user_id,
-                "status": o.status,
-                "total_price": str(o.total_price),
-                "ordered_at": o.ordered_at.isoformat() if o.ordered_at else None,
-            }
-            for o in orders
-        ]
-    ), 200
-
-
-@main_bp.route("/order-items")
-def list_order_items():
-    items = OrderItem.query.all()
-    return jsonify(
-        [
-            {
-                "id": item.id,
-                "order_id": item.order_id,
-                "product_id": item.product_id,
-                "product_name": item.product.product_name if getattr(item, "product", None) else None,
-                "quantity": item.quantity,
-                "unit_price": str(item.unit_price),
-            }
-            for item in items
-        ]
-    ), 200
+        ),
+        200,
+    )

@@ -3,7 +3,7 @@ from flask_migrate import Migrate
 
 from config import Config
 from models import db
-from routes import main_bp
+from routes import api_bp
 
 
 def create_app():
@@ -13,7 +13,7 @@ def create_app():
     db.init_app(app)
     Migrate(app, db)
 
-    app.register_blueprint(main_bp)
+    app.register_blueprint(api_bp)
 
     return app
 
