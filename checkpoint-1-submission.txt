@@ -1,0 +1,157 @@
+==================================================
+REVOSHOP CHECKPOINT 1 SUBMISSION
+==================================================
+GitHub Repository : https://github.com/WeevilJordan/revoshop-checkpoint-1
+Branch            : main
+Database          : revoshop_db (PostgreSQL)
+ERD Diagram       : docs/schema-erd.png
+
+Repository Contents:
+- README.md
+- .gitignore
+- schema.sql
+- seed.sql
+- queries.sql
+- docs/schema-erd.png
+
+==================================================
+1. SCHEMA.SQL
+==================================================
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(180) NOT NULL UNIQUE,
+    city VARCHAR(100),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE categories (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT
+);
+
+CREATE TABLE products (
+    id SERIAL PRIMARY KEY,
+    category_id INT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    product_name VARCHAR(150) NOT NULL,
+    price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
+    stock INT NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE orders (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ordered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+    total_price NUMERIC(10, 2) NOT NULL DEFAULT 0.00 CHECK (total_price >= 0)
+);
+
+CREATE TABLE order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    product_id INT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0),
+    CONSTRAINT uq_order_product UNIQUE (order_id, product_id)
+);
+
+==================================================
+2. SEED.SQL
+==================================================
+-- 1. Users
+INSERT INTO users (name, email, city, created_at) VALUES
+    ('Alice Johnson', 'alice@example.com', 'New York', '2025-01-15 09:30:00'),
+    ('Bob Smith', 'bob@example.com', 'Chicago', '2025-02-03 14:10:00'),
+    ('Carla Gomez', 'carla@example.com', 'Austin', '2025-02-20 11:45:00'),
+    ('David Lee', 'david@example.com', 'Seattle', '2025-03-08 16:00:00'),
+    ('Emma Wilson', 'emma@example.com', 'Boston', '2025-03-22 10:15:00');
+
+-- 2. Categories
+INSERT INTO categories (name, description) VALUES
+    ('Electronics', 'Peripherals, audio gear, monitors, and accessories'),
+    ('Stationery', 'Notebooks, pens, and desk supplies'),
+    ('Home Office', 'Ergonomic seating, lamps, and workspace essentials'),
+    ('Lifestyle', 'Everyday bottles, bags, and drinkware');
+
+-- 3. Products
+INSERT INTO products (category_id, product_name, price, stock)
+SELECT c.id, v.product_name, v.price, v.stock
+FROM (
+    VALUES
+        ('Electronics', 'Wireless Mouse', 24.99, 150),
+        ('Electronics', 'Mechanical Keyboard', 89.50, 75),
+        ('Electronics', '27" Monitor', 229.99, 30),
+        ('Stationery', 'Notebook (A5)', 4.75, 500),
+        ('Stationery', 'Gel Pen Pack (10)', 7.20, 400),
+        ('Home Office', 'Desk Lamp', 32.40, 90),
+        ('Home Office', 'Ergonomic Chair', 189.00, 25),
+        ('Lifestyle', 'Water Bottle', 14.95, 200)
+) AS v(category_name, product_name, price, stock)
+JOIN categories c ON c.name = v.category_name;
+
+-- 4. Orders
+INSERT INTO orders (user_id, ordered_at, status, total_price)
+SELECT u.id, v.ordered_at::TIMESTAMP, v.status, v.total_price
+FROM (
+    VALUES
+        ('alice@example.com', '2025-06-10 10:00:00', 'delivered', 114.49),
+        ('bob@example.com', '2025-06-12 15:20:00', 'shipped', 229.99),
+        ('carla@example.com', '2025-06-20 12:05:00', 'delivered', 19.15),
+        ('david@example.com', '2025-06-25 18:40:00', 'pending', 221.40),
+        ('emma@example.com', '2025-07-01 09:15:00', 'cancelled', 14.95)
+) AS v(email, ordered_at, status, total_price)
+JOIN users u ON u.email = v.email;
+
+-- 5. Order Items (Junction table linking orders and products)
+INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+SELECT o.id, p.id, v.quantity, p.price
+FROM (
+    VALUES
+        ('alice@example.com', '2025-06-10 10:00:00', 'Wireless Mouse', 1),
+        ('alice@example.com', '2025-06-10 10:00:00', 'Mechanical Keyboard', 1),
+        ('bob@example.com', '2025-06-12 15:20:00', '27" Monitor', 1),
+        ('carla@example.com', '2025-06-20 12:05:00', 'Notebook (A5)', 1),
+        ('carla@example.com', '2025-06-20 12:05:00', 'Gel Pen Pack (10)', 2),
+        ('david@example.com', '2025-06-25 18:40:00', 'Desk Lamp', 1),
+        ('david@example.com', '2025-06-25 18:40:00', 'Ergonomic Chair', 1),
+        ('emma@example.com', '2025-07-01 09:15:00', 'Water Bottle', 1)
+) AS v(email, ordered_at, product_name, quantity)
+JOIN users u ON u.email = v.email
+JOIN orders o ON o.user_id = u.id AND o.ordered_at = v.ordered_at::TIMESTAMP
+JOIN products p ON p.product_name = v.product_name;
+
+==================================================
+3. QUERIES.SQL
+==================================================
+-- 1. Top 3 most expensive in-stock products (combines WHERE, ORDER BY, and LIMIT)
+SELECT id, product_name, price, stock
+FROM products
+WHERE stock > 0
+ORDER BY price DESC
+LIMIT 3;
+
+-- 2. Recent delivered or shipped orders sorted newest first
+SELECT id, user_id, status, total_price, ordered_at
+FROM orders
+WHERE status IN ('delivered', 'shipped')
+ORDER BY ordered_at DESC
+LIMIT 5;
+
+-- 3. Line items joined across users, orders, order_items, and products
+SELECT
+    u.name AS customer_name,
+    o.id AS order_id,
+    o.status,
+    p.product_name,
+    oi.quantity,
+    oi.unit_price,
+    (oi.quantity * oi.unit_price) AS line_total
+FROM order_items oi
+JOIN orders o ON oi.order_id = o.id
+JOIN users u ON o.user_id = u.id
+JOIN products p ON oi.product_id = p.id
+WHERE o.status <> 'cancelled'
+ORDER BY o.ordered_at DESC, u.name ASC
+LIMIT 10;
