@@ -1,3 +1,9 @@
 .DS_Store
 .env
 *.sql.bak
+.vscode/
+Thumbs.db
+*.dump
+venv/
+__pycache__/
+*.pyc
