@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify
 
-from models import Category, Product, db
+from models import Category, Order, OrderItem, Product, User, db
 
 main_bp = Blueprint("main", __name__)
 
@@ -45,5 +45,55 @@ def list_categories():
                 "description": c.description,
             }
             for c in categories
+        ]
+    ), 200
+
+
+@main_bp.route("/users")
+def list_users():
+    users = User.query.all()
+    return jsonify(
+        [
+            {
+                "id": u.id,
+                "name": getattr(u, "name", None) or getattr(u, "full_name", None),
+                "email": getattr(u, "email", None),
+            }
+            for u in users
+        ]
+    ), 200
+
+
+@main_bp.route("/orders")
+def list_orders():
+    orders = Order.query.all()
+    return jsonify(
+        [
+            {
+                "id": o.id,
+                "user_id": o.user_id,
+                "status": o.status,
+                "total_price": str(o.total_price),
+                "ordered_at": o.ordered_at.isoformat() if o.ordered_at else None,
+            }
+            for o in orders
+        ]
+    ), 200
+
+
+@main_bp.route("/order-items")
+def list_order_items():
+    items = OrderItem.query.all()
+    return jsonify(
+        [
+            {
+                "id": item.id,
+                "order_id": item.order_id,
+                "product_id": item.product_id,
+                "product_name": item.product.product_name if getattr(item, "product", None) else None,
+                "quantity": item.quantity,
+                "unit_price": str(item.unit_price),
+            }
+            for item in items
         ]
     ), 200
